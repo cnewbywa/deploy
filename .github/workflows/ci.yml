@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
+  repo:
+    uses: cnewbywa/.github/.github/workflows/repo-checks.yml@main
   validate:
     runs-on: ubuntu-24.04
     steps:
