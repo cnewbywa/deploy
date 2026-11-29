@@ -1,0 +1,14 @@
+# Micronaut stack. Start with "task up"; images are the ones CI built.
+name: platform-micronaut
+
+services:
+  hello-service:
+    image: ghcr.io/cnewbywa/micronaut/hello-service:${HELLO_SERVICE_TAG:-latest-native}
+    profiles: [core]
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
