@@ -10,3 +10,7 @@ Plans: https://github.com/cnewbywa/platform-plans (read-only mirror).
 ## Non-negotiables
 
 - No secrets in the repository; one folder per implementation.
+
+## Skills
+
+- Skill stack: core, review (from `ai-skills`).
