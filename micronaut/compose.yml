@@ -42,8 +42,11 @@ services:
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
+      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run task env (or scripts/init-env.sh micronaut)}
       KC_HEALTH_ENABLED: "true"
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx512m
+    volumes:
+      - ./keycloak/realm-platform.json:/opt/keycloak/data/import/realm-platform.json:ro
     ports:
       - "127.0.0.1:8180:8080"
     mem_limit: 1g
