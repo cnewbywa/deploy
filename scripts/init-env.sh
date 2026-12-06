@@ -14,7 +14,7 @@ umask 077
 touch "$file"
 chmod 600 "$file"
 [[ ! -s $file || -z $(tail -c1 "$file") ]] || echo >> "$file" # end the last line
-for name in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD ACCOUNT_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD VALKEY_PASSWORD; do
+for name in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD ACCOUNT_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD VALKEY_PASSWORD BFF_CLIENT_SECRET; do
   sed -i "/^$name=$/d" "$file" # an empty value counts as missing
   grep -q "^$name=." "$file" || echo "$name=$(secret)" >> "$file"
 done
