@@ -1,0 +1,138 @@
+#!/usr/bin/env python3 -I
+"""Checks the imported Keycloak realm by signing in: client secret, admin and user flows, TOTP.
+
+usage: check-keycloak.py <implementation> [keycloak-url]   (default http://127.0.0.1:8180)
+Needs the stack's Keycloak running with the realm imported. Creates and removes its own users.
+"""
+import base64, hashlib, hmac, html, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request
+
+impl = sys.argv[1]
+base = (sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8180").rstrip("/")
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+env = dict(l.rstrip("\n").split("=", 1) for l in open(f"{root}/{impl}/.env") if "=" in l)
+redirect = "https://app.localtest.me/callback"
+password = "correct horse battery 1"  # check users only; removed at the end
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name + (f" ({detail})" if detail and not ok else ""))
+    if not ok:
+        failures.append(name)
+
+
+def call(method, url, token=None, body=None, form=None):
+    data = json.dumps(body).encode() if body is not None else urllib.parse.urlencode(form).encode() if form else None
+    req = urllib.request.Request(url, data=data, method=method)
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    if body is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            text = r.read().decode()
+            return r.status, (json.loads(text) if text.startswith(("{", "[")) else text), r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(), e.headers
+
+
+def totp(secret):
+    counter = struct.pack(">Q", int(time.time()) // 30)
+    mac = hmac.new(secret.encode(), counter, hashlib.sha1).digest()
+    off = mac[-1] & 15
+    return f"{(struct.unpack('>I', mac[off:off + 4])[0] & 0x7FFFFFFF) % 10**6:06d}"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def login(username, otp_secret=None):
+    """Returns 'code' (signed in), 'totp-setup', 'totp-prompt' or the page title."""
+    # Keycloak marks its cookies Secure even on http://127.0.0.1, which browsers accept for loopback
+    # but Python's cookie jar does not, so cookies are kept by hand.
+    cookies = {}
+    opener = urllib.request.build_opener(NoRedirect)
+    q = urllib.parse.urlencode({"client_id": "bff", "redirect_uri": redirect, "response_type": "code", "scope": "openid",
+                                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256"})
+
+    def send(url, form=None):
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None)
+        req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in cookies.items()))
+        try:
+            r = opener.open(req, timeout=20)
+            status, body, headers = r.status, r.read().decode(), r.headers
+        except urllib.error.HTTPError as e:
+            status, body, headers = e.code, e.read().decode(), e.headers
+        for line in headers.get_all("Set-Cookie") or []:
+            name, _, rest = line.partition("=")
+            cookies[name] = rest.split(";", 1)[0]
+        return status, body, headers
+
+    _, page, _ = send(f"{base}/realms/platform/protocol/openid-connect/auth?{q}")
+    action = html.unescape(re.search(r'action="([^"]+)"', page).group(1))
+    status, page, headers = send(action, {"username": username, "password": password, "credentialId": ""})
+    for _ in range(3):
+        if status in (301, 302, 303):
+            location = headers["Location"] or ""
+            if location.startswith(redirect + "?") and "code=" in location:
+                return "code"
+            return "totp-setup" if "execution=CONFIGURE_TOTP" in location else location
+        if "totpSecret" in page or 'name="totp"' in page and "mode=manual" in page:
+            return "totp-setup"
+        if otp_secret and 'name="otp"' in page:
+            action = html.unescape(re.search(r'action="([^"]+)"', page).group(1))
+            status, page, headers = send(action, {"otp": totp(otp_secret), "login": "Sign In"})
+            continue
+        if 'name="otp"' in page:
+            return "totp-prompt"
+        break
+    return re.search(r"<title>([^<]*)", page).group(1) if "<title>" in page else f"http {status}"
+
+
+_, tok, _ = call("POST", f"{base}/realms/master/protocol/openid-connect/token",
+                 form={"client_id": "admin-cli", "username": "admin", "password": env["KEYCLOAK_ADMIN_PASSWORD"], "grant_type": "password"})
+token = tok["access_token"]
+admin = f"{base}/admin/realms/platform"
+
+_, clients, _ = call("GET", f"{admin}/clients?clientId=bff", token)
+_, secret, _ = call("GET", f"{admin}/clients/{clients[0]['id']}/client-secret", token)
+check("bff client secret comes from BFF_CLIENT_SECRET", secret["value"] == env["BFF_CLIENT_SECRET"])
+_, scopes, _ = call("GET", f"{admin}/clients/{clients[0]['id']}/default-client-scopes", token)
+check("bff has the standard scopes", {"profile", "email", "roles"} <= {s["name"] for s in scopes})
+check("bff access tokens get the account-service audience",
+      any(m["name"] == "account-service-audience" for m in clients[0].get("protocolMappers", [])))
+
+otp_secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"[:20]
+users = {
+    "check-admin": {"admin": True, "otp": False},
+    "check-user": {"admin": False, "otp": False},
+    "check-mfa": {"admin": False, "otp": True},
+}
+ids = {}
+try:
+    _, role, _ = call("GET", f"{admin}/roles/app-admin", token)
+    for name, opts in users.items():
+        body = {"username": name, "email": f"{name}@example.test", "enabled": True, "emailVerified": True,
+                "credentials": [{"type": "password", "value": password, "temporary": False}]}
+        if opts["otp"]:
+            body["credentials"].append({"type": "otp", "secretData": json.dumps({"value": otp_secret}),
+                                        "credentialData": json.dumps({"subType": "totp", "digits": 6, "counter": 0, "period": 30, "algorithm": "HmacSHA1"})})
+        status, _, headers = call("POST", f"{admin}/users", token, body)
+        if status != 201:
+            sys.exit(f"could not create {name}: {status} {_}")
+        ids[name] = headers["Location"].rsplit("/", 1)[1]
+        if opts["admin"]:
+            call("POST", f"{admin}/users/{ids[name]}/role-mappings/realm", token, [role])
+    check("a user without MFA signs straight in", login("check-user") == "code", login("check-user"))
+    result = login("check-admin")
+    check("an app-admin without MFA must set up TOTP", result == "totp-setup", result)
+    check("a user with TOTP is asked for the code", login("check-mfa") == "totp-prompt")
+    result = login("check-mfa", otp_secret)
+    check("a user with TOTP signs in with the code", result == "code", result)
+finally:
+    for uid in ids.values():
+        call("DELETE", f"{admin}/users/{uid}", token)
+
+sys.exit(1 if failures else 0)

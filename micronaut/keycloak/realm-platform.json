@@ -87,46 +87,86 @@
           "userSetupAllowed": false
         },
         {
-          "flowAlias": "browser-mfa second factor",
+          "flowAlias": "browser-mfa admin factor",
           "authenticatorFlow": true,
           "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "flowAlias": "browser-mfa user factor",
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 30,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "browser-mfa admin factor",
+      "description": "Application admins always need a second factor; enrolment is forced",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "admin-role"
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
           "priority": 20,
           "userSetupAllowed": false
         }
       ]
     },
     {
-      "alias": "browser-mfa second factor",
+      "alias": "browser-mfa user factor",
+      "description": "Other users use a second factor only if they enrolled one",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
       "authenticationExecutions": [
         {
-          "authenticator": "conditional-user-configured",
+          "authenticator": "conditional-user-role",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 10,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "not-admin-role"
+        },
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
           "userSetupAllowed": false
         },
         {
           "authenticator": "webauthn-authenticator",
           "authenticatorFlow": false,
           "requirement": "ALTERNATIVE",
-          "priority": 20,
+          "priority": 30,
           "userSetupAllowed": false
         },
         {
           "authenticator": "auth-otp-form",
           "authenticatorFlow": false,
           "requirement": "ALTERNATIVE",
-          "priority": 30,
+          "priority": 40,
           "userSetupAllowed": false
         },
         {
           "authenticator": "auth-recovery-authn-code-form",
           "authenticatorFlow": false,
           "requirement": "ALTERNATIVE",
-          "priority": 40,
+          "priority": 50,
           "userSetupAllowed": false
         }
       ]
@@ -206,5 +246,21 @@
         }
       }
     ]
-  }
+  },
+  "authenticatorConfig": [
+    {
+      "alias": "admin-role",
+      "config": {
+        "condUserRole": "app-admin",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "not-admin-role",
+      "config": {
+        "condUserRole": "app-admin",
+        "negate": "true"
+      }
+    }
+  ]
 }
