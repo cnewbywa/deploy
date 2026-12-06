@@ -14,16 +14,16 @@ services:
     profiles: [core]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run task env}
-      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run task env}
-      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?run task env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - ./.data/postgres:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready --username postgres"]
+      test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username postgres"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -39,9 +39,9 @@ services:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run task env}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run task env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
       KC_HEALTH_ENABLED: "true"
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx512m
     ports:
@@ -65,7 +65,7 @@ services:
     image: valkey/valkey:9.2.1@sha256:1b0f8bddc9e92cfb06880738844dcfab84133c7b6a4825f5379cfcd7b8d53c70
     profiles: [core]
     user: "999:999"
-    command: [valkey-server, --requirepass, "${VALKEY_PASSWORD:?run task env}", --save, "", --appendonly, "no"]
+    command: [valkey-server, --requirepass, "${VALKEY_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}", --save, "", --appendonly, "no"]
     environment:
       REDISCLI_AUTH: ${VALKEY_PASSWORD}
     ports:
