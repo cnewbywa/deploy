@@ -109,12 +109,22 @@ def token_exchange():
     if status != 200:
         return check("the bff redeems the code", False, f"{status} {tokens}")
     kind = "urn:ietf:params:oauth:token-type:access_token"
-    status, exchanged, _ = call("POST", url, form={**client, "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
-                                                   "subject_token": tokens["access_token"], "subject_token_type": kind,
-                                                   "requested_token_type": kind, "audience": "account-service"})
+    swap = {**client, "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+            "subject_token": tokens["access_token"], "subject_token_type": kind, "requested_token_type": kind}
+    status, exchanged, _ = call("POST", url, form={**swap, "audience": "account-service"})
     if status != 200:
         return check("the bff exchanges a token for account-service", False, f"{status} {exchanged}")
     got = claims(exchanged["access_token"])
+    # The sign-in token already names account-service, so the audience alone would not show that
+    # anything happened: a new token must have been issued, and other audiences must be refused.
+    check("the exchange issues a new token", got.get("jti") != claims(tokens["access_token"]).get("jti"), got.get("jti"))
+    refused, answer, _ = call("POST", url, form={**swap, "audience": "broker"})
+    check("an audience the person has no access to is refused", refused == 400, f"{refused} {str(answer)[:120]}")
+    # Keycloak's own account client is reachable through the default roles: asking for it must give a
+    # token for it and not for account-service, which shows the audience parameter is honoured.
+    status, other, _ = call("POST", url, form={**swap, "audience": "account"})
+    other_aud = claims(other["access_token"]).get("aud") if status == 200 else status
+    check("the exchange narrows the token to the audience asked for", other_aud == "account", other_aud)
     check("the exchanged token is for account-service only", got.get("aud") == "account-service", got.get("aud"))
     check("the exchanged token keeps the person and their username",
           got.get("sub") == claims(tokens["access_token"]).get("sub") and got.get("preferred_username") == "check-user",
