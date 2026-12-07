@@ -200,6 +200,7 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
+        "standard.token.exchange.enabled": "true",
         "post.logout.redirect.uris": "https://app.localtest.me/*"
       },
       "defaultClientScopes": [
