@@ -8,6 +8,9 @@ See the [project overview](https://github.com/cnewbywa/.github) and the [plans](
 
 ## Run the stack
 
+The scripts are meant to work on Linux, macOS and Windows (Git Bash) alike. Only Linux (with WSL2) is
+used and tested in CI; on the others it is best effort.
+
 Needs Docker and a clone of [`.github`](https://github.com/cnewbywa/.github) next to this one.
 
 ```bash
