@@ -7,6 +7,11 @@ x-hardened: &hardened
   security_opt: [no-new-privileges:true]
   restart: unless-stopped
 
+# One address for Keycloak everywhere, so the issuer in a token is the same for the browser and for
+# the containers: *.localtest.me is 127.0.0.1 on the host, and a network alias inside Compose.
+x-keycloak-url: &keycloak-url http://auth.localtest.me:8180
+x-issuer: &issuer http://auth.localtest.me:8180/realms/platform
+
 services:
   postgres:
     <<: *hardened
@@ -36,6 +41,8 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     environment:
+      KC_HOSTNAME: *keycloak-url
+      KC_HTTP_PORT: "8180"
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
@@ -48,7 +55,10 @@ services:
     volumes:
       - ./keycloak/realm-platform.json:/opt/keycloak/data/import/realm-platform.json:ro
     ports:
-      - "127.0.0.1:8180:8080"
+      - "127.0.0.1:8180:8180"
+    networks:
+      default:
+        aliases: [auth.localtest.me]
     mem_limit: 1g
     healthcheck:
       # The image has no curl: speak HTTP to the management port with bash.
@@ -102,5 +112,41 @@ services:
     profiles: [core]
     ports:
       - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs: [/tmp]
+
+  account-service:
+    <<: *hardened
+    image: ghcr.io/cnewbywa/micronaut/account-service:${ACCOUNT_SERVICE_TAG:-latest-native}
+    profiles: [core]
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    environment:
+      ACCOUNT_DB_URL: jdbc:postgresql://postgres:5432/account
+      ACCOUNT_DB_USER: account
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}
+      KEYCLOAK_ISSUER: *issuer
+      KEYCLOAK_JWKS_URL: http://auth.localtest.me:8180/realms/platform/protocol/openid-connect/certs
+    ports:
+      - "127.0.0.1:8081:8080"
+    read_only: true
+    tmpfs: [/tmp]
+
+  bff-service:
+    <<: *hardened
+    image: ghcr.io/cnewbywa/micronaut/bff-service:${BFF_SERVICE_TAG:-latest-native}
+    profiles: [core]
+    depends_on:
+      valkey: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+      account-service: {condition: service_healthy}
+    environment:
+      VALKEY_URI: redis://:${VALKEY_PASSWORD:?run task env (or scripts/init-env.sh micronaut)}@valkey:6379
+      KEYCLOAK_ISSUER: *issuer
+      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run task env (or scripts/init-env.sh micronaut)}
+      ACCOUNT_SERVICE_URL: http://account-service:8080
+    ports:
+      - "127.0.0.1:8082:8080"
     read_only: true
     tmpfs: [/tmp]

@@ -18,6 +18,17 @@ task up
 task down
 ```
 
+| Address | What |
+| --- | --- |
+| http://auth.localtest.me:8180 | Keycloak |
+| http://127.0.0.1:8025 | Mailpit |
+| http://127.0.0.1:8080/hello | hello-service |
+| http://127.0.0.1:8081 | account-service (needs a token) |
+| http://127.0.0.1:8082 | bff-service |
+
+Signing in through the BFF needs `https://app.localtest.me`, which arrives with the web proxy.
+`*.localtest.me` resolves to your own machine; a router that blocks that (DNS rebinding protection) breaks sign-in.
+
 `IMPL` picks the implementation (default `micronaut`); images come from ghcr.io.
 
 ## Licence
