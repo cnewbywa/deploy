@@ -11,9 +11,21 @@ dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/$impl"
 certs="$dir/.certs"
 [[ -d $dir ]] || { echo "no such implementation: $impl" >&2; exit 1; }
 
+# The containers read the certificates only when they start. Compose recreates the ones labelled with
+# CERT_ID when it changes, so a renewal reaches them on the next "up".
+record_id() {
+  local id
+  id=$(openssl x509 -noout -fingerprint -sha256 -in "$certs/server.crt" | cut -d= -f2 | tr -d ':')
+  (umask 077 && touch "$dir/.env")
+  sed -i '/^CERT_ID=/d' "$dir/.env"
+  [[ ! -s $dir/.env || -z $(tail -c1 "$dir/.env") ]] || echo >> "$dir/.env"
+  echo "CERT_ID=$id" >> "$dir/.env"
+}
+
 # Kept while everything is there and valid for another 30 days.
 if [[ -s $certs/server.key && -s $certs/truststore.p12 ]] &&
   openssl x509 -checkend 2592000 -noout -in "$certs/server.crt" >/dev/null 2>&1; then
+  record_id
   exit 0
 fi
 
@@ -43,4 +55,5 @@ chmod 700 "$certs" # the files are readable by the containers, the folder only b
 for file in ca.crt server.crt server.key truststore.p12; do
   install -m 644 "$work/$file" "$certs/$file"
 done
+record_id
 echo "New local certificates in $impl/.certs. Browsers need to trust $impl/.certs/ca.crt (see README.md)."

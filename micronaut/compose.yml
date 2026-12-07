@@ -19,6 +19,10 @@ x-trust-local-ca: &trust-local-ca
   - -Djavax.net.ssl.trustStorePassword=changeit
   - -Djavax.net.ssl.trustStoreType=PKCS12
 
+# Changes with the certificate, so that "up" recreates whatever has read the old one.
+x-certificate: &certificate
+  local.certificate-id: ${CERT_ID:?run task env (or scripts/init-env.sh micronaut)}
+
 services:
   postgres:
     <<: *hardened
@@ -119,6 +123,7 @@ services:
 
   web:
     <<: *hardened
+    labels: *certificate
     image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
     profiles: [core]
     depends_on:
@@ -142,6 +147,7 @@ services:
 
   account-service:
     <<: *hardened
+    labels: *certificate
     image: ghcr.io/cnewbywa/micronaut/account-service:${ACCOUNT_SERVICE_TAG:-latest-native}
     profiles: [core]
     depends_on:
@@ -163,6 +169,7 @@ services:
 
   bff-service:
     <<: *hardened
+    labels: *certificate
     image: ghcr.io/cnewbywa/micronaut/bff-service:${BFF_SERVICE_TAG:-latest-native}
     profiles: [core]
     depends_on:
