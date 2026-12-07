@@ -1,5 +1,7 @@
 # "task dev" (micronaut-platform) puts this container in the place of the one service that runs from
 # source: the rest of the stack keeps calling the service by its name and reaches your machine.
+# It is not used as it is. micronaut-platform's scripts/dev.sh writes an override that replaces that
+# service's definition with this one ("!override" and "extends"), so it keeps the service's name.
 services:
   forward:
     image: alpine/socat:1.8.1.3@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
@@ -12,6 +14,9 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     command: ["TCP-LISTEN:8080,fork,reuseaddr", "TCP:host.docker.internal:${DEV_PORT:-8080}"]
     healthcheck:
-      # Up as soon as it runs: the service behind it starts only after the stack does.
-      test: ["CMD", "true"]
+      # Healthy once the forwarder listens. Not a check of the service behind it, which starts only
+      # after the stack does, and no connection through, which would reach that service.
+      test: ["CMD-SHELL", "netstat -ltn | grep -q ':8080 '"]
       interval: 5s
+      timeout: 3s
+      retries: 20
