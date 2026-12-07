@@ -20,14 +20,33 @@ task down
 
 | Address | What |
 | --- | --- |
-| http://auth.localtest.me:8180 | Keycloak |
+| https://app.localtest.me | The app, through the web proxy (sign in at `/oauth/login/keycloak`) |
+| https://auth.localtest.me | Keycloak |
 | http://127.0.0.1:8025 | Mailpit |
 | http://127.0.0.1:8080/hello | hello-service |
 | http://127.0.0.1:8081 | account-service (needs a token) |
-| http://127.0.0.1:8082 | bff-service |
 
-Signing in through the BFF needs `https://app.localtest.me`, which arrives with the web proxy.
 `*.localtest.me` resolves to your own machine; a router that blocks that (DNS rebinding protection) breaks sign-in.
+
+## Local HTTPS
+
+`task up` creates a certificate authority and a server certificate in `<implementation>/.certs`.
+The authority's key is not kept, and it can only vouch for `localtest.me` names.
+
+Your browser shows a warning until it trusts `ca.crt`. On Windows, in PowerShell, from this folder in WSL:
+
+```powershell
+certutil -user -addstore Root micronaut\.certs\ca.crt
+```
+
+On Linux, import `ca.crt` as an authority in the browser's certificate settings.
+New certificates (after 825 days, or when the folder is removed) need to be trusted again.
+
+A Java service run from source needs the same trust:
+
+```bash
+export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$PWD/micronaut/.certs/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit"
+```
 
 `IMPL` picks the implementation (default `micronaut`); images come from ghcr.io.
 

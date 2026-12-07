@@ -27,15 +27,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Start PostgreSQL and Keycloak with the realm
+      - name: Start PostgreSQL, Keycloak with the realm and the web proxy
         run: |
           scripts/init-env.sh micronaut
-          COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml up --detach --wait --wait-timeout 300 postgres keycloak
+          COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml up --detach --wait --wait-timeout 300 postgres keycloak web
       - name: Check the realm by signing in
         run: python3 -I scripts/check-keycloak.py micronaut
       - name: Keycloak log
         if: failure()
-        run: COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml logs keycloak
+        run: COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml logs keycloak web
   codeql:
     permissions:
       contents: read
