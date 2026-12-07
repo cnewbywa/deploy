@@ -20,7 +20,7 @@ task down
 
 | Address | What |
 | --- | --- |
-| https://app.localtest.me | The app, through the web proxy (sign in at `/oauth/login/keycloak`) |
+| https://app.localtest.me | The app (the web proxy also serves its files) |
 | https://auth.localtest.me | Keycloak |
 | http://127.0.0.1:8025 | Mailpit |
 | http://127.0.0.1:8080/hello | hello-service |
@@ -51,6 +51,8 @@ export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$PWD/micronaut/.certs/trust
 ```
 
 `IMPL` picks the implementation (default `micronaut`); images come from ghcr.io.
+
+A tag in `.env` or the environment picks another build of an image, for example `FRONTEND_TAG=<commit>-nginx`.
 
 ## Licence
 

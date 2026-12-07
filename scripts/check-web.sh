@@ -19,7 +19,22 @@ check() { # <what> <expected pattern> <actual>
   fi
 }
 
-check "the start page answers" "200 *" "$(ask "$app/")"
+# whole answer, headers included
+get() { curl -sS -m 20 --cacert "$ca" --resolve app.localtest.me:443:127.0.0.1 -i "$@" | tr -d '\r'; }
+
+start=$(get "$app/")
+check "the start page is the app" "*<div id=\"root\">*" "$start"
+check "it forbids framing and foreign scripts" "*Content-Security-Policy: default-src 'self';*frame-ancestors 'none'*" "$start"
+check "it forbids content sniffing" "*X-Content-Type-Options: nosniff*" "$start"
+check "it limits the referrer" "*Referrer-Policy: strict-origin-when-cross-origin*" "$start"
+check "the start page is not kept without asking again" "*Cache-Control: no-cache*" "$start"
+check "a page of the app can be opened directly" "*<div id=\"root\">*" "$(get "$app/profile")"
+script=$(grep -o '/assets/[^"]*\.js' <<<"$start" | head -n 1 || true)
+check "the app's script is served as a script" "200 *javascript*" "$(ask -w '%{http_code} %{content_type}' "$app${script:-/assets/none.js}")"
+check "a missing file is not answered with the start page" "404 *" "$(ask "$app/assets/none.js")"
+check "/sign-in leads to the sign-in" "302 $app/oauth/login/keycloak" "$(ask "$app/sign-in")"
+check "/account-settings leads to Keycloak's account pages" \
+  "302 https://auth.localtest.me/realms/platform/account" "$(ask "$app/account-settings")"
 check "/api reaches the BFF, which wants a session" "401 *" "$(ask "$app/api/session")"
 check "/oauth starts a sign-in at Keycloak, back to the app" \
   "302 https://auth.localtest.me/realms/platform/*redirect_uri=https%3A%2F%2Fapp.localtest.me%2F*" \

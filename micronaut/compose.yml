@@ -124,7 +124,8 @@ services:
   web:
     <<: *hardened
     labels: *certificate
-    image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    # nginx with the frontend's files; the configuration below replaces the image's own.
+    image: ghcr.io/cnewbywa/frontend:${FRONTEND_TAG:-latest-nginx}
     profiles: [core]
     depends_on:
       keycloak: {condition: service_healthy}
