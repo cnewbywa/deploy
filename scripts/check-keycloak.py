@@ -13,6 +13,9 @@ env = dict(l.rstrip("\n").split("=", 1) for l in open(f"{root}/{impl}/.env") if 
 redirect = "https://app.localtest.me/callback"
 password = "correct horse battery 1"  # check users only; removed at the end
 failures = []
+verifier = "check-verifier-" + "x" * 40  # PKCE for the check's own sign-ins
+challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+last_code = []
 
 
 def check(name, ok, detail=""):
@@ -55,7 +58,7 @@ def login(username, otp_secret=None):
     cookies = {}
     opener = urllib.request.build_opener(NoRedirect)
     q = urllib.parse.urlencode({"client_id": "bff", "redirect_uri": redirect, "response_type": "code", "scope": "openid",
-                                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256"})
+                                "code_challenge": challenge, "code_challenge_method": "S256"})
 
     def send(url, form=None):
         req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None)
@@ -77,6 +80,7 @@ def login(username, otp_secret=None):
         if status in (301, 302, 303):
             location = headers["Location"] or ""
             if location.startswith(redirect + "?") and "code=" in location:
+                last_code[:] = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["code"]
                 return "code"
             return "totp-setup" if "execution=CONFIGURE_TOTP" in location else location
         if "totpSecret" in page or 'name="totp"' in page and "mode=manual" in page:
@@ -89,6 +93,32 @@ def login(username, otp_secret=None):
             return "totp-prompt"
         break
     return re.search(r"<title>([^<]*)", page).group(1) if "<title>" in page else f"http {status}"
+
+
+def claims(jwt):
+    payload = jwt.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+
+
+def token_exchange():
+    """What the BFF does: redeem the code, then swap the token for one meant for one service."""
+    url = f"{base}/realms/platform/protocol/openid-connect/token"
+    client = {"client_id": "bff", "client_secret": env["BFF_CLIENT_SECRET"]}
+    status, tokens, _ = call("POST", url, form={**client, "grant_type": "authorization_code", "code": last_code[0],
+                                                "redirect_uri": redirect, "code_verifier": verifier})
+    if status != 200:
+        return check("the bff redeems the code", False, f"{status} {tokens}")
+    kind = "urn:ietf:params:oauth:token-type:access_token"
+    status, exchanged, _ = call("POST", url, form={**client, "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                                   "subject_token": tokens["access_token"], "subject_token_type": kind,
+                                                   "requested_token_type": kind, "audience": "account-service"})
+    if status != 200:
+        return check("the bff exchanges a token for account-service", False, f"{status} {exchanged}")
+    got = claims(exchanged["access_token"])
+    check("the exchanged token is for account-service only", got.get("aud") == "account-service", got.get("aud"))
+    check("the exchanged token keeps the person and their username",
+          got.get("sub") == claims(tokens["access_token"]).get("sub") and got.get("preferred_username") == "check-user",
+          str({k: got.get(k) for k in ("sub", "preferred_username")}))
 
 
 _, tok, _ = call("POST", f"{base}/realms/master/protocol/openid-connect/token",
@@ -125,7 +155,10 @@ try:
         ids[name] = headers["Location"].rsplit("/", 1)[1]
         if opts["admin"]:
             call("POST", f"{admin}/users/{ids[name]}/role-mappings/realm", token, [role])
-    check("a user without MFA signs straight in", login("check-user") == "code", login("check-user"))
+    result = login("check-user")
+    check("a user without MFA signs straight in", result == "code", result)
+    if result == "code":
+        token_exchange()
     result = login("check-admin")
     check("an app-admin without MFA must set up TOTP", result == "totp-setup", result)
     check("a user with TOTP is asked for the code", login("check-mfa") == "totp-prompt")
