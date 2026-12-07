@@ -20,6 +20,9 @@ jobs:
             impl=$(dirname "$file")
             scripts/init-env.sh "$impl"
             COMPOSE_PROFILES='*' docker compose -f "$file" config --quiet
+            if [[ -f $impl/dev-forward.yml ]]; then
+              COMPOSE_PROFILES='*' docker compose -f "$impl/dev-forward.yml" config --quiet
+            fi
           done
   keycloak:
     runs-on: ubuntu-26.04
