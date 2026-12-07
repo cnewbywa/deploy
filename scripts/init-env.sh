@@ -18,3 +18,5 @@ for name in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD ACCOUNT_DB_PASSWORD KEYCLOAK_
   sed -i "/^$name=$/d" "$file" # an empty value counts as missing
   grep -q "^$name=." "$file" || echo "$name=$(secret)" >> "$file"
 done
+
+"$(dirname "${BASH_SOURCE[0]}")/init-certs.sh" "$impl"

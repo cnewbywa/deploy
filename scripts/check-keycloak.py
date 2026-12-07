@@ -1,16 +1,18 @@
 #!/usr/bin/env python3 -I
 """Checks the imported Keycloak realm by signing in: client secret, admin and user flows, TOTP.
 
-usage: check-keycloak.py <implementation> [keycloak-url]   (default http://auth.localtest.me:8180)
+usage: check-keycloak.py <implementation> [keycloak-url]   (default https://auth.localtest.me)
 Needs the stack's Keycloak running with the realm imported. Creates and removes its own users.
 """
-import base64, hashlib, hmac, html, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, hmac, html, json, os, re, socket, struct, sys, time, urllib.error, urllib.parse, urllib.request
 
 impl = sys.argv[1]
-# Plain http until local HTTPS arrives with the web proxy: auth.localtest.me is this machine
-# (127.0.0.1) and the stack is local only.
-base = (sys.argv[2] if len(sys.argv) > 2 else "http://auth.localtest.me:8180").rstrip("/")  # NOSONAR
+base = (sys.argv[2] if len(sys.argv) > 2 else "https://auth.localtest.me").rstrip("/")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The stack is on this machine: do not depend on public DNS (some routers refuse 127.0.0.1 answers).
+_lookup = socket.getaddrinfo
+socket.getaddrinfo = lambda host, *a, **k: _lookup("127.0.0.1" if host == "auth.localtest.me" else host, *a, **k)
+os.environ["SSL_CERT_FILE"] = f"{root}/{impl}/.certs/ca.crt"  # the stack's own certificate authority
 env = dict(l.rstrip("\n").split("=", 1) for l in open(f"{root}/{impl}/.env") if "=" in l)
 redirect = "https://app.localtest.me/callback"
 password = "correct horse battery 1"  # check users only; removed at the end
@@ -55,8 +57,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def login(username, otp_secret=None):
     """Returns 'code' (signed in), 'totp-setup', 'totp-prompt' or the page title."""
-    # Keycloak marks its cookies Secure even on http://127.0.0.1, which browsers accept for loopback
-    # but Python's cookie jar does not, so cookies are kept by hand.
+    # Cookies are kept by hand: only Keycloak's are needed, for one sign-in.
     cookies = {}
     opener = urllib.request.build_opener(NoRedirect)
     q = urllib.parse.urlencode({"client_id": "bff", "redirect_uri": redirect, "response_type": "code", "scope": "openid",
