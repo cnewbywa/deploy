@@ -7,8 +7,9 @@ Needs the stack's Keycloak running with the realm imported. Creates and removes 
 import base64, hashlib, hmac, html, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request
 
 impl = sys.argv[1]
-# Plain http is fine here: auth.localtest.me is this machine (127.0.0.1) and the stack is local only.
-base = (sys.argv[2] if len(sys.argv) > 2 else "http://auth.localtest.me:8180").rstrip("/")  # NOSONAR(python:S5332)
+# Plain http until local HTTPS arrives with the web proxy: auth.localtest.me is this machine
+# (127.0.0.1) and the stack is local only.
+base = (sys.argv[2] if len(sys.argv) > 2 else "http://auth.localtest.me:8180").rstrip("/")  # NOSONAR
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 env = dict(l.rstrip("\n").split("=", 1) for l in open(f"{root}/{impl}/.env") if "=" in l)
 redirect = "https://app.localtest.me/callback"
