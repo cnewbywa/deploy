@@ -1,13 +1,13 @@
 #!/usr/bin/env python3 -I
 """Checks the imported Keycloak realm by signing in: client secret, admin and user flows, TOTP.
 
-usage: check-keycloak.py <implementation> [keycloak-url]   (default http://127.0.0.1:8180)
+usage: check-keycloak.py <implementation> [keycloak-url]   (default http://auth.localtest.me:8180)
 Needs the stack's Keycloak running with the realm imported. Creates and removes its own users.
 """
 import base64, hashlib, hmac, html, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request
 
 impl = sys.argv[1]
-base = (sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8180").rstrip("/")
+base = (sys.argv[2] if len(sys.argv) > 2 else "http://auth.localtest.me:8180").rstrip("/")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 env = dict(l.rstrip("\n").split("=", 1) for l in open(f"{root}/{impl}/.env") if "=" in l)
 redirect = "https://app.localtest.me/callback"
