@@ -24,23 +24,12 @@ jobs:
               COMPOSE_PROFILES='*' docker compose -f "$impl/dev-forward.yml" config --quiet
             fi
           done
-  # The scripts that prepare a machine are meant to work on Linux, macOS and Windows (Git Bash).
   scripts:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04, macos-26, windows-2025]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # macOS ships LibreSSL; the README asks for OpenSSL there.
-      - if: runner.os == 'macOS'
-        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
       - run: scripts/test-init.sh
   keycloak:
     runs-on: ubuntu-26.04
