@@ -29,6 +29,14 @@ if [[ -s $certs/server.key && -s $certs/truststore.p12 ]] &&
   exit 0
 fi
 
+# Signing with "req -CA" and "pkcs12 -jdktrust" arrived in OpenSSL 3.2.
+version=$(openssl version 2>/dev/null || true)
+if [[ ! $version =~ ^OpenSSL\ ([0-9]+)\.([0-9]+) ]] ||
+  ((BASH_REMATCH[1] < 3 || (BASH_REMATCH[1] == 3 && BASH_REMATCH[2] < 2))); then
+  echo "init-certs.sh needs OpenSSL 3.2 or newer, found: ${version:-none}" >&2
+  exit 1
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -37,7 +45,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 825 \
   -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
   -addext "keyUsage=critical,keyCertSign" \
   -addext "nameConstraints=critical,permitted;DNS:localtest.me" \
-  -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
+  -keyout "$work/ca.key" -out "$work/ca.crt"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 825 \
   -subj "/CN=localtest.me" \
   -addext "basicConstraints=critical,CA:FALSE" \
@@ -45,7 +53,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 825 \
   -addext "extendedKeyUsage=serverAuth" \
   -addext "subjectAltName=DNS:app.localtest.me,DNS:auth.localtest.me" \
   -CA "$work/ca.crt" -CAkey "$work/ca.key" \
-  -keyout "$work/server.key" -out "$work/server.crt" 2>/dev/null
+  -keyout "$work/server.key" -out "$work/server.crt"
 # For the Java services. It holds only the public certificate, so the password protects nothing.
 openssl pkcs12 -export -nokeys -in "$work/ca.crt" -jdktrust anyExtendedKeyUsage \
   -passout pass:changeit -out "$work/truststore.p12"

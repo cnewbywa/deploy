@@ -4,11 +4,14 @@
 usage: check-keycloak.py <implementation> [keycloak-url]   (default https://auth.localtest.me)
 Needs the stack's Keycloak running with the realm imported. Creates and removes its own users.
 """
-import base64, hashlib, hmac, html, json, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, hmac, html, json, os, re, socket, struct, sys, time, urllib.error, urllib.parse, urllib.request
 
 impl = sys.argv[1]
 base = (sys.argv[2] if len(sys.argv) > 2 else "https://auth.localtest.me").rstrip("/")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The stack is on this machine: do not depend on public DNS (some routers refuse 127.0.0.1 answers).
+_lookup = socket.getaddrinfo
+socket.getaddrinfo = lambda host, *a, **k: _lookup("127.0.0.1" if host == "auth.localtest.me" else host, *a, **k)
 os.environ["SSL_CERT_FILE"] = f"{root}/{impl}/.certs/ca.crt"  # the stack's own certificate authority
 env = dict(l.rstrip("\n").split("=", 1) for l in open(f"{root}/{impl}/.env") if "=" in l)
 redirect = "https://app.localtest.me/callback"

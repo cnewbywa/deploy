@@ -30,6 +30,8 @@ task down
 
 ## Local HTTPS
 
+Creating the certificates needs OpenSSL 3.2 or newer (macOS ships LibreSSL: install OpenSSL there).
+
 `task up` creates a certificate authority and a server certificate in `<implementation>/.certs`.
 The authority's key is not kept, and it can only vouch for `localtest.me` names.
 
