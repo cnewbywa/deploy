@@ -17,7 +17,10 @@ record_id() {
   local id
   id=$(openssl x509 -noout -fingerprint -sha256 -in "$certs/server.crt" | cut -d= -f2 | tr -d ':')
   (umask 077 && touch "$dir/.env")
-  sed -i '/^CERT_ID=/d' "$dir/.env"
+  # No "sed -i": GNU and BSD (macOS) take it differently.
+  # The copy holds the same secrets, so it is just as private.
+  (umask 077 && { grep -v '^CERT_ID=' "$dir/.env" >"$dir/.env.new" || [[ $? -eq 1 ]]; }) # 1: empty
+  cat "$dir/.env.new" >"$dir/.env" && rm "$dir/.env.new"
   [[ ! -s $dir/.env || -z $(tail -c1 "$dir/.env") ]] || echo >> "$dir/.env"
   echo "CERT_ID=$id" >> "$dir/.env"
 }
@@ -36,6 +39,9 @@ if [[ ! $version =~ ^OpenSSL\ ([0-9]+)\.([0-9]+) ]] ||
   echo "init-certs.sh needs OpenSSL 3.2 or newer, found: ${version:-none}" >&2
   exit 1
 fi
+
+# Git Bash on Windows would otherwise rewrite the subjects below as if they were paths.
+export MSYS2_ARG_CONV_EXCL='/CN='
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
