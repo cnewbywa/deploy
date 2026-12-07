@@ -52,7 +52,8 @@ export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$PWD/micronaut/.certs/trust
 
 `IMPL` picks the implementation (default `micronaut`); images come from ghcr.io.
 
-A tag in `.env` or the environment picks another build of an image, for example `FRONTEND_TAG=<commit>-nginx`.
+Locally the stack follows the newest build (`latest-*`) of our own images; deployed environments pin them by
+digest. A tag in `.env` or the environment picks another build of an image, for example `FRONTEND_TAG=<commit>-nginx`.
 
 ## Licence
 
