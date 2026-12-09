@@ -13,8 +13,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: deploy
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/identity
+          path: identity
           persist-credentials: false
       - name: Validate Compose files
+        working-directory: deploy
         run: |
           for file in */compose.yml; do
             impl=$(dirname "$file")
@@ -31,23 +38,33 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/test-init.sh
-  keycloak:
+  web:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: deploy
           persist-credentials: false
-      - name: Start Keycloak with the realm, the web proxy and the app behind it
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cnewbywa/identity
+          path: identity
+          persist-credentials: false
+      - name: Start the identity platform, the web proxy and the app behind it
+        working-directory: deploy
         run: |
           scripts/init-env.sh micronaut
+          docker compose -f ../identity/compose.yml up --detach --wait --wait-timeout 300
           COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml up --detach --wait --wait-timeout 300 web account-service bff-service
-      - name: Check the realm by signing in
-        run: python3 -I scripts/check-keycloak.py micronaut
       - name: Check the routes of the web proxy
-        run: scripts/check-web.sh micronaut
+        working-directory: deploy
+        run: scripts/check-web.sh
       - name: Logs
         if: failure()
-        run: COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml logs keycloak web account-service bff-service
+        working-directory: deploy
+        run: |
+          docker compose -f ../identity/compose.yml logs
+          COMPOSE_PROFILES=core docker compose -f micronaut/compose.yml logs web account-service bff-service
   codeql:
     permissions:
       contents: read

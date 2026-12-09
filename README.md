@@ -2,7 +2,8 @@
 
 Part of a technology test project.
 
-Compose files, Kustomize overlays, operator resources and the Keycloak realm.
+Compose files, Kustomize overlays and operator resources, one folder per implementation. Keycloak and
+Mailpit are not here: every app shares the [`identity`](https://github.com/cnewbywa/identity) platform.
 
 See the [project overview](https://github.com/cnewbywa/.github) and the [plans](https://github.com/cnewbywa/platform-plans/blob/main/docs/plans/README.md).
 
@@ -11,7 +12,8 @@ See the [project overview](https://github.com/cnewbywa/.github) and the [plans](
 The scripts are meant to work on Linux, macOS and Windows (Git Bash) alike. Only Linux (with WSL2) is
 used and tested in CI; on the others it is best effort.
 
-Needs Docker and a clone of [`.github`](https://github.com/cnewbywa/.github) next to this one.
+Needs Docker and clones of [`.github`](https://github.com/cnewbywa/.github) and
+[`identity`](https://github.com/cnewbywa/identity) next to this one.
 
 ```bash
 task up
@@ -24,8 +26,8 @@ task down
 | Address | What |
 | --- | --- |
 | https://app.localtest.me | The app (the web proxy also serves its files) |
-| https://auth.localtest.me | Keycloak |
-| http://127.0.0.1:8025 | Mailpit |
+| https://auth.localtest.me:8443 | Keycloak (from `identity`) |
+| http://127.0.0.1:8025 | Mailpit (from `identity`) |
 | http://127.0.0.1:8080/hello | hello-service |
 | http://127.0.0.1:8081 | account-service (needs a token) |
 
@@ -33,25 +35,8 @@ task down
 
 ## Local HTTPS
 
-Creating the certificates needs OpenSSL 3.2 or newer (macOS ships LibreSSL: install OpenSSL there).
-
-`task up` creates a certificate authority and a server certificate in `<implementation>/.certs`.
-The authority's key is not kept, and it can only vouch for `localtest.me` names.
-
-Your browser shows a warning until it trusts `ca.crt`. On Windows, in PowerShell, from this folder in WSL:
-
-```powershell
-certutil -user -addstore Root micronaut\.certs\ca.crt
-```
-
-On Linux, import `ca.crt` as an authority in the browser's certificate settings.
-New certificates (after 825 days, or when the folder is removed) need to be trusted again.
-
-A Java service run from source needs the same trust:
-
-```bash
-export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$PWD/micronaut/.certs/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit"
-```
+The certificate authority and the certificate come from `identity` (see its README for trusting the authority
+in your browser). `task up` starts `identity` first and the app reads its secrets and certificates.
 
 `IMPL` picks the implementation (default `micronaut`); images come from ghcr.io.
 

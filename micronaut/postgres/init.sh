@@ -10,5 +10,4 @@ SELECT format('CREATE DATABASE %I OWNER %I', :'name', :'name') \gexec
 SQL
 }
 
-create keycloak "$KEYCLOAK_DB_PASSWORD"
 create account "$ACCOUNT_DB_PASSWORD"
