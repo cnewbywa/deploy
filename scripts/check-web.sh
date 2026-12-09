@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Checks that the web proxy of a running stack routes to the right places.
-# usage: check-web.sh <implementation>
+# Checks that the web proxy of a running stack routes to the right places. Needs the identity platform
+# running too (the sign-in redirect comes from Keycloak).
+# usage: check-web.sh
 set -euo pipefail
 
-impl=${1:?usage: check-web.sh <implementation>}
-ca="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/$impl/.certs/ca.crt"
+ca="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/identity/.certs/ca.crt"
 app=https://app.localtest.me
 failures=0
 
@@ -39,10 +39,10 @@ check "a built file has the security headers too" "*Content-Security-Policy:*X-C
 check "a missing file is not answered with the start page" "404 *" "$(ask "$app/assets/none.js")"
 check "/sign-in leads to the sign-in" "302 $app/oauth/login/keycloak" "$(ask "$app/sign-in")"
 check "/account-settings leads to Keycloak's account pages" \
-  "302 https://auth.localtest.me/realms/platform/account" "$(ask "$app/account-settings")"
+  "302 https://auth.localtest.me:8443/realms/platform/account" "$(ask "$app/account-settings")"
 check "/api reaches the BFF, which wants a session" "401 *" "$(ask "$app/api/session")"
 check "/oauth starts a sign-in at Keycloak, back to the app" \
-  "302 https://auth.localtest.me/realms/platform/*redirect_uri=https%3A%2F%2Fapp.localtest.me%2F*" \
+  "302 https://auth.localtest.me:8443/realms/platform/*redirect_uri=https%3A%2F%2Fapp.localtest.me%2F*" \
   "$(ask "$app/oauth/login/keycloak")"
 check "/logout reaches the BFF, which wants the CSRF header" "403 *" "$(ask -X POST "$app/logout")"
 # Any other name: the proxy takes the connection and closes it without an answer. curl calls that 52
